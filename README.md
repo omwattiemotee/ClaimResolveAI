@@ -254,7 +254,7 @@ not comprehensive production security or clinical validation.
 ### Clone the repository
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/omwattiemotee/ClaimResolveAI.git
 cd ClaimResolveAI
 ```
 
