@@ -1,0 +1,6 @@
+claim_id,patient_id,payer,service_date,service_description,service_code,units,billed_amount,claim_status,rejection_reason
+CLM001,PT001,DemoHealth,2026-12-01,Home Health Aide,G0156,4,120,Accepted,
+CLM002,PT002,DemoHealth,2026-12-02,Skilled Nursing,G0156,1,150,Rejected,Incorrect service code
+CLM003,PT003,DemoHealth,2026-12-03,Physical Therapy,G0151,1,180,Accepted,
+CLM004,PT004,DemoCare,2026-12-04,Home Health Aide,G0151,4,120,Rejected,Incorrect service code
+CLM005,PT005,DemoCare,2026-12-05,Skilled Nursing,G0299,1,150,Accepted,

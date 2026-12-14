@@ -1,0 +1,7 @@
+payer,service_description,correct_service_code
+DemoHealth,Home Health Aide,G0156
+DemoHealth,Skilled Nursing,G0299
+DemoHealth,Physical Therapy,G0151
+DemoCare,Home Health Aide,G0156
+DemoCare,Skilled Nursing,G0299
+DemoCare,Physical Therapy,G0151
