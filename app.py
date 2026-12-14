@@ -3,9 +3,16 @@ import streamlit as st
 import pandas as pd
 import json
 from pathlib import Path
+import tempfile
+import shutil
+import time
+import threading
 
 from agent.ai_agent import run_agent
 from agent.tools import (
+    configure_workspace,
+    get_claims_file,
+    get_audit_file,
     investigate_claim,
     record_approval,
     correct_claim
@@ -23,8 +30,38 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-CLAIMS_FILE = BASE_DIR / "data" / "claims.csv"
-AUDIT_FILE = BASE_DIR / "logs" / "audit_log.jsonl"
+if "demo_workspace" not in st.session_state:
+    workspace = tempfile.TemporaryDirectory(prefix="claimresolve_")
+    configure_workspace(workspace.name)
+    shutil.copy2(BASE_DIR / "data" / "claims_backup.csv", get_claims_file())
+    st.session_state.demo_workspace = workspace
+
+configure_workspace(st.session_state.demo_workspace.name)
+CLAIMS_FILE = get_claims_file()
+AUDIT_FILE = get_audit_file()
+
+if "ai_requests" not in st.session_state:
+    st.session_state.ai_requests = 0
+
+@st.cache_resource
+def shared_rate_limit():
+    return {"lock": threading.Lock(), "requests": []}
+
+
+def protected_run_agent(request):
+    limiter = shared_rate_limit()
+    with limiter["lock"]:
+        now = time.monotonic()
+        limiter["requests"][:] = [
+            t for t in limiter["requests"] if now - t < 3600
+        ]
+        if st.session_state.ai_requests >= 3 or len(limiter["requests"]) >= 30:
+            return ("AI usage limit reached. You can still explore "
+                    "the approval queue and audit history.")
+        limiter["requests"].append(now)
+        st.session_state.ai_requests += 1
+    return run_agent(request)
+
 
 # ==================================================
 # 2. PROFESSIONAL STYLING
@@ -290,6 +327,15 @@ with st.sidebar:
 
     st.caption("ClaimResolve AI | Version 1.0")
 
+    st.caption(f"AI investigations remaining: {3 - st.session_state.ai_requests} / 3")
+    if st.button("Reset Demonstration", type="primary"):
+        shutil.copy2(BASE_DIR / "data" / "claims_backup.csv", CLAIMS_FILE)
+        AUDIT_FILE.unlink(missing_ok=True)
+        st.session_state.ai_result = None
+        st.session_state.notification = None
+        reset_review()
+        st.rerun()
+
 
 # ==================================================
 # 7. NOTIFICATIONS
@@ -451,14 +497,14 @@ elif page == "AI Investigation":
     if st.button(
         "Run AI Investigation",
         type="primary",
-        disabled=eligible.empty
+        disabled=eligible.empty or st.session_state.ai_requests >= 3
     ):
 
         with st.spinner(
             "AI agent is investigating rejected claims..."
         ):
 
-            st.session_state.ai_result = run_agent(
+            st.session_state.ai_result = protected_run_agent(
                 "Investigate all rejected claims with "
                 "incorrect service codes. Retrieve supporting "
                 "evidence from simulated payer rules. "
@@ -742,8 +788,7 @@ elif page == "Audit History":
             )
 
             st.caption(
-                "Audit counts include historical development "
-                "and testing events."
+                "Audit counts reflect activity in your current demonstration session."
             )
 
             st.markdown("### Filter Audit Events")

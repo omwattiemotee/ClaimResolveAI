@@ -10,16 +10,16 @@ from agent.tools import (
     log_action
 )
 
+
 # ============================================================
 # 1. AI CONFIGURATION
 # ============================================================
 
-load_dotenv(".env")
-
-client = OpenAI()
+load_dotenv()
 
 MODEL = "gpt-4.1-mini"
-MAX_ITERATIONS = 10
+MAX_ITERATIONS = 5
+MAX_OUTPUT_TOKENS = 1500
 
 
 # ============================================================
@@ -78,7 +78,10 @@ TOOLS = [
     {
         "type": "function",
         "name": "lookup_payer_rule",
-        "description": "Retrieve the expected service code for a payer and healthcare service.",
+        "description": (
+            "Retrieve the expected service code "
+            "for a payer and healthcare service."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
@@ -100,7 +103,10 @@ TOOLS = [
     {
         "type": "function",
         "name": "investigate_claim",
-        "description": "Investigate a rejected claim and validate its service code against payer rules.",
+        "description": (
+            "Investigate a rejected claim and validate "
+            "its service code against payer rules."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
@@ -137,6 +143,7 @@ def execute_tool(tool_name, arguments):
         return {"error": "Tool not authorized"}
 
     try:
+
         parameters = json.loads(arguments)
 
         if not isinstance(parameters, dict):
@@ -152,9 +159,10 @@ def execute_tool(tool_name, arguments):
         return result
 
     except Exception as error:
+
         log_action("TOOL_ERROR", {
             "tool": tool_name,
-            "error": str(error)
+            "error": type(error).__name__
         })
 
         return {"error": "Tool execution failed"}
@@ -171,11 +179,18 @@ def run_agent(user_request):
     })
 
     try:
+
+        client = OpenAI(
+            timeout=30.0,
+            max_retries=0
+        )
+
         response = client.responses.create(
             model=MODEL,
             instructions=SYSTEM_PROMPT,
             input=user_request,
-            tools=TOOLS
+            tools=TOOLS,
+            max_output_tokens=MAX_OUTPUT_TOKENS
         )
 
         for iteration in range(MAX_ITERATIONS):
@@ -187,13 +202,29 @@ def run_agent(user_request):
 
             if not tool_calls:
 
+                if response.status != "completed":
+                    log_action("AGENT_INCOMPLETE", {
+                        "status": response.status
+                    })
+
+                    return (
+                        "Investigation incomplete. "
+                        "Human review required."
+                    )
+
                 recommendation = response.output_text
+
+                if not recommendation.strip():
+                    return "No recommendation generated."
 
                 log_action("AGENT_COMPLETED", {
                     "recommendation": recommendation
                 })
 
                 return recommendation
+
+            if iteration == MAX_ITERATIONS - 1:
+                break
 
             tool_results = []
 
@@ -215,19 +246,27 @@ def run_agent(user_request):
                 instructions=SYSTEM_PROMPT,
                 previous_response_id=response.id,
                 input=tool_results,
-                tools=TOOLS
+                tools=TOOLS,
+                max_output_tokens=MAX_OUTPUT_TOKENS
             )
 
         log_action("AGENT_LIMIT_REACHED", {
             "max_iterations": MAX_ITERATIONS
         })
 
-        return "Investigation limit reached. Human review required."
+        return (
+            "Investigation limit reached. "
+            "Human review required."
+        )
 
     except Exception as error:
 
         log_action("AGENT_ERROR", {
-            "error": str(error)
+            "error": type(error).__name__
         })
 
-        return "AI investigation failed. Check the API configuration, billing, and audit log."
+        return (
+            "AI investigation failed. "
+            "Check the API configuration, billing, "
+            "and audit log."
+        )
